@@ -2,9 +2,9 @@
 
 Add time-based one-time passwords (TOTP) to **Laravel Nova 4**. Users can connect an authenticator app, recover access with a single recovery code, and change devices from inside Nova. You can also require a fresh code on selected Nova routes.
 
-This fork started from [Visanduma's 2.2.15 release](https://github.com/pavloniym/nova-two-factor/tree/2.2.15). It keeps the original Composer name and PHP namespace so existing applications can switch by adding a VCS repository.
+Starting with 3.0.0, this project is distributed as `pavloniym/nova-two-factor` under the `Pavloniym\NovaTwoFactor` PHP namespace. See the [migration guide](#upgrading-from-2x) if you use `visanduma/nova-two-factor`.
 
-[Installation](#installation) · [Upgrading](#upgrading-from-2215) · [Configuration](#configuration) · [Screenshots](#screenshots)
+[Installation](#installation) · [Upgrading](#upgrading-from-2x) · [Configuration](#configuration) · [Screenshots](#screenshots)
 
 ![Two-factor setup in Nova with a QR code and a six-digit input](docs/screenshots/setup.png)
 
@@ -12,12 +12,17 @@ This fork started from [Visanduma's 2.2.15 release](https://github.com/pavloniym
 
 The package requires PHP 8.x and Laravel Nova 4. Start with an application that already has Nova installed.
 
-**Add this GitHub repository before requiring the package.** The [original Packagist listing](https://packagist.org/packages/visanduma/nova-two-factor) tracks a different repository. Composer reads the releases of this fork directly from GitHub.
+For a direct installation from GitHub, add this repository to the application's Composer configuration. Skip this step if your Composer registry already lists the package.
 
 ```bash
 composer config repositories.nova-two-factor vcs https://github.com/pavloniym/nova-two-factor
-composer require "visanduma/nova-two-factor:^2.3"
-php artisan vendor:publish --provider="Visanduma\NovaTwoFactor\ToolServiceProvider"
+```
+
+Install the package and publish its configuration, migrations and translations.
+
+```bash
+composer require "pavloniym/nova-two-factor:^3.0"
+php artisan vendor:publish --provider="Pavloniym\NovaTwoFactor\ToolServiceProvider"
 ```
 
 1. Check `user_model`, `user_table` and `user_id_column` in `config/nova-two-factor.php`. The bundled migrations expect an unsigned big integer user ID. Adjust the published migration before running it if your key type differs.
@@ -25,7 +30,8 @@ php artisan vendor:publish --provider="Visanduma\NovaTwoFactor\ToolServiceProvid
 3. Add the trait to the user model that authenticates with Nova.
 
 ```php
-use Visanduma\NovaTwoFactor\ProtectWith2FA;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Pavloniym\NovaTwoFactor\ProtectWith2FA;
 
 class User extends Authenticatable
 {
@@ -36,28 +42,33 @@ class User extends Authenticatable
 4. Append the middleware to the existing `middleware` array in `config/nova.php`. Keep the existing Nova middleware in place.
 
 ```php
-\Visanduma\NovaTwoFactor\Http\Middleware\TwoFa::class,
+\Pavloniym\NovaTwoFactor\Http\Middleware\TwoFa::class,
 ```
 
 5. Add the tool to the array returned by `tools()` in your `NovaServiceProvider`.
 
 ```php
-new \Visanduma\NovaTwoFactor\NovaTwoFactor(),
+new \Pavloniym\NovaTwoFactor\NovaTwoFactor(),
 ```
 
 Open **Two FA** in the Nova sidebar. With the default Nova path, the setup page is at `/nova/nova-two-factor`. Each user activates 2FA individually.
 
-## Upgrading from 2.2.15
+## Upgrading from 2.x
 
-Existing confirmed users keep their authenticator keys and recovery codes. Version 2.3.0 requires no new database migration.
+Version 3.0.0 targets **Nova 4**. Applications on [2.2.15](https://github.com/pavloniym/nova-two-factor/tree/2.2.15) or [2.3.0](https://github.com/pavloniym/nova-two-factor/tree/2.3.0) keep their tables, configuration, routes and view overrides. Existing confirmed users keep their authenticator keys and recovery codes. No new migration or re-enrollment is required.
 
-If the application already points to this fork and its version constraint accepts 2.3.0, run the following command. Otherwise, use the two Composer commands in [Installation](#installation) first.
+1. Replace the `Visanduma\NovaTwoFactor\` prefix with `Pavloniym\NovaTwoFactor\` in your user model, Nova middleware, tool registration and any custom integrations. Laravel discovers the new service provider automatically.
+2. Keep the existing GitHub repository entry if you install via VCS. Follow [Installation](#installation) to add it if needed.
+3. Switch Composer packages in one update. They share the same routes and cannot be installed together.
 
 ```bash
-composer update visanduma/nova-two-factor
+composer remove visanduma/nova-two-factor --no-update
+composer require "pavloniym/nova-two-factor:^3.0" --no-update
+composer update pavloniym/nova-two-factor visanduma/nova-two-factor
 ```
 
-- Deploy the PHP code and the bundled Nova assets together. Rebuild any application-level asset bundle that includes this tool.
+- If you install with `--no-scripts`, run `composer run-script post-autoload-dump` after switching the imports. Laravel's default script clears the old provider manifest and runs package discovery.
+- Deploy the PHP code and the bundled Nova assets together. Refresh cached routes and configuration, then rebuild any application-level asset bundle that includes this tool.
 - Review your published configuration. Set `use_offline_qr` to `true` for local QR generation. Existing published values take precedence over package defaults.
 - If you customized the setup UI, read `secret` from the registration page and `recovery` from the successful confirmation response. Refresh any setup page opened before the upgrade.
 
@@ -124,4 +135,4 @@ Disabling the sign-in prompt keeps the app linked. To change devices, reset 2FA 
 
 ## License
 
-MIT. Based on `visanduma/nova-two-factor` by Visanduma.
+[MIT](LICENSE). Based on `visanduma/nova-two-factor` by Visanduma.

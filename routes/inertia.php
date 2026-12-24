@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController;
+use Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController;
 
 /*
 |--------------------------------------------------------------------------

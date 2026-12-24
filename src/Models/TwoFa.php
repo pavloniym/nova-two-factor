@@ -1,6 +1,6 @@
 <?php
 
-namespace Visanduma\NovaTwoFactor\Models;
+namespace Pavloniym\NovaTwoFactor\Models;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;

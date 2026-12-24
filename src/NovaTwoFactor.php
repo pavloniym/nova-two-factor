@@ -1,6 +1,6 @@
 <?php
 
-namespace Visanduma\NovaTwoFactor;
+namespace Pavloniym\NovaTwoFactor;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Session;

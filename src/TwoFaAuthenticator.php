@@ -1,11 +1,11 @@
 <?php
 
-namespace Visanduma\NovaTwoFactor;
+namespace Pavloniym\NovaTwoFactor;
 
 use Exception;
 use PragmaRX\Google2FALaravel\Support\Authenticator;
 use PragmaRX\Google2FALaravel\Support\Constants;
-use Visanduma\NovaTwoFactor\Helpers\NovaUser;
+use Pavloniym\NovaTwoFactor\Helpers\NovaUser;
 
 class TwoFaAuthenticator extends Authenticator
 {

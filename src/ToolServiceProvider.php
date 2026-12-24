@@ -1,13 +1,13 @@
 <?php
 
-namespace Visanduma\NovaTwoFactor;
+namespace Pavloniym\NovaTwoFactor;
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Nova\Events\ServingNova;
 use Laravel\Nova\Http\Middleware\Authenticate;
 use Laravel\Nova\Nova;
-use Visanduma\NovaTwoFactor\Http\Middleware\Authorize;
+use Pavloniym\NovaTwoFactor\Http\Middleware\Authorize;
 
 class ToolServiceProvider extends ServiceProvider
 {

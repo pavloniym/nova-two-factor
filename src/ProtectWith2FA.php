@@ -1,10 +1,10 @@
 <?php
 
 
-namespace Visanduma\NovaTwoFactor;
+namespace Pavloniym\NovaTwoFactor;
 
-use Visanduma\NovaTwoFactor\Helpers\NovaUser;
-use Visanduma\NovaTwoFactor\Models\TwoFa;
+use Pavloniym\NovaTwoFactor\Helpers\NovaUser;
+use Pavloniym\NovaTwoFactor\Models\TwoFa;
 
 trait ProtectWith2FA
 {

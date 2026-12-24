@@ -1,13 +1,13 @@
 <?php
 
 
-namespace Visanduma\NovaTwoFactor\Http\Middleware;
+namespace Pavloniym\NovaTwoFactor\Http\Middleware;
 
 
 use Closure;
-use Visanduma\NovaTwoFactor\Helpers\NovaUser;
-use Visanduma\NovaTwoFactor\NovaTwoFactor;
-use Visanduma\NovaTwoFactor\TwoFaAuthenticator;
+use Pavloniym\NovaTwoFactor\Helpers\NovaUser;
+use Pavloniym\NovaTwoFactor\NovaTwoFactor;
+use Pavloniym\NovaTwoFactor\TwoFaAuthenticator;
 
 class TwoFa
 {

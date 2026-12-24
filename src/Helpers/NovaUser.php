@@ -1,6 +1,6 @@
 <?php
 
-namespace Visanduma\NovaTwoFactor\Helpers;
+namespace Pavloniym\NovaTwoFactor\Helpers;
 
 trait NovaUser
 {

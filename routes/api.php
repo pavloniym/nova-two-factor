@@ -13,18 +13,18 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-Route::get('register', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'register']);
+Route::get('register', [\Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'register']);
 
-Route::match(['get', 'post'], 'recover', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'recover'])->name('nova-two-factor.recover');
+Route::match(['get', 'post'], 'recover', [\Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'recover'])->name('nova-two-factor.recover');
 
-Route::post('confirm', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'verifyOtp']);
+Route::post('confirm', [\Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'verifyOtp']);
 
-Route::post('toggle', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'toggle2Fa']);
+Route::post('toggle', [\Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'toggle2Fa']);
 
-Route::post('authenticate', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'authenticate'])->name('nova-two-factor.auth');
+Route::post('authenticate', [\Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'authenticate'])->name('nova-two-factor.auth');
 
-Route::post('validatePrompt', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'validatePrompt']);
+Route::post('validatePrompt', [\Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'validatePrompt']);
 
-Route::post('clear', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'clear']);
+Route::post('clear', [\Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'clear']);
 
 Route::view('auth-otp', 'nova-two-factor::sign-in')->name('nova-two-factor.auth-form');

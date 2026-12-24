@@ -1,9 +1,9 @@
 <?php
 
-namespace Visanduma\NovaTwoFactor\Http\Middleware;
+namespace Pavloniym\NovaTwoFactor\Http\Middleware;
 
 use Laravel\Nova\Nova;
-use Visanduma\NovaTwoFactor\NovaTwoFactor;
+use Pavloniym\NovaTwoFactor\NovaTwoFactor;
 
 class Authorize
 {

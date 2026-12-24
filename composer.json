@@ -1,26 +1,44 @@
 {
-    "name": "visanduma/nova-two-factor",
-    "description": "Nova Two Factor Authentication",
+    "name": "pavloniym/nova-two-factor",
+    "description": "Two-factor authentication for Laravel Nova 4 with TOTP, local QR codes, account recovery and verification prompts.",
     "keywords": [
         "laravel",
-        "nova"
+        "nova",
+        "nova-tool",
+        "two-factor-authentication",
+        "2fa",
+        "totp"
     ],
     "license": "MIT",
+    "authors": [
+        {
+            "name": "pavloniym"
+        }
+    ],
     "require": {
         "php": "^8.0",
         "bacon/bacon-qr-code": "^2.0",
         "pragmarx/google2fa-laravel": "^2.0",
         "laravel/nova": "^4.0"
     },
+    "conflict": {
+        "visanduma/nova-two-factor": "*"
+    },
+    "repositories": [
+        {
+            "type": "composer",
+            "url": "https://nova.laravel.com"
+        }
+    ],
     "autoload": {
         "psr-4": {
-            "Visanduma\\NovaTwoFactor\\": "src/"
+            "Pavloniym\\NovaTwoFactor\\": "src/"
         }
     },
     "extra": {
         "laravel": {
             "providers": [
-                "Visanduma\\NovaTwoFactor\\ToolServiceProvider"
+                "Pavloniym\\NovaTwoFactor\\ToolServiceProvider"
             ]
         }
     },

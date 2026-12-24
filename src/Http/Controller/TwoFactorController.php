@@ -1,6 +1,6 @@
 <?php
 
-namespace Visanduma\NovaTwoFactor\Http\Controller;
+namespace Pavloniym\NovaTwoFactor\Http\Controller;
 
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use Illuminate\Http\Request;
@@ -10,9 +10,9 @@ use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA as G2fa;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use PragmaRX\Google2FAQRCode\QRCode\Bacon;
-use Visanduma\NovaTwoFactor\Helpers\NovaUser;
-use Visanduma\NovaTwoFactor\NovaTwoFactor;
-use Visanduma\NovaTwoFactor\TwoFaAuthenticator;
+use Pavloniym\NovaTwoFactor\Helpers\NovaUser;
+use Pavloniym\NovaTwoFactor\NovaTwoFactor;
+use Pavloniym\NovaTwoFactor\TwoFaAuthenticator;
 
 class TwoFactorController
 {
