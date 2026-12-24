@@ -20,12 +20,39 @@ class TwoFactorController
 
     public function register()
     {
-        if ($this->novaUser()->twoFaConfirmed()) {
+        $user = $this->novaUser();
+
+        // Lock the user because there is no 2FA row to lock on the first visit.
+        $twoFa = $user->getConnection()->transaction(static function () use ($user) {
+            $user->newQuery()->lockForUpdate()->findOrFail($user->getKey());
+
+            return $user->twoFa()->first() ?? $user->twoFa()->create([
+                'google2fa_secret' => (new G2fa)->generateSecretKey(),
+            ]);
+        });
+
+        $user->setRelation('twoFa', $twoFa);
+
+        if ($twoFa->confirmed) {
             return $this->settings();
         }
 
+        $secret = $twoFa->google2fa_secret;
+        $company = config('app.name');
+        $email = $user->email ?: (string) $user->getAuthIdentifier();
+        $isSvg = config('nova-two-factor.use_offline_qr');
+
+        if ($isSvg) {
+            $qrCodeService = new Bacon(new SvgImageBackEnd);
+            $url = (new Google2FA($qrCodeService))->getQRCodeInline($company, $email, $secret, 250);
+        } else {
+            $url = $this->getOnlineQrCode($company, $email, $secret);
+        }
+
         return inertia('NovaTwoFactor.Register', [
-            ...$this->registerUser(),
+            'qr_url' => $url,
+            'secret' => $secret,
+            'svg' => $isSvg,
         ]);
     }
 
@@ -45,92 +72,48 @@ class TwoFactorController
         return $recoveryKey;
     }
 
-    private function registerUser()
-    {
-        $google2fa = new G2fa();
-        $secretKey = $google2fa->generateSecretKey();
-
-        $recovery = $this->generateRecoveryCode();
-        $recoveryKeyHashed = bcrypt($recovery);
-
-        if ($this->novaUser()->twofa) {
-
-            $this->novaUser()->twofa->update([
-                'recovery' => $recoveryKeyHashed,
-            ]);
-        } else {
-
-            $this->novaUser()->twofa()->create([
-                'google2fa_secret' => $secretKey,
-                'recovery' => $recoveryKeyHashed,
-            ]);
-        }
-
-        $this->novaUser()->refresh();
-
-        $url = null;
-        $company = config('app.name');
-        $email = $this->novaUser()->email;
-        $secretKey = $this->novaUser()->twofa->google2fa_secret;
-        $isSvg = false;
-
-        if (! config('nova-two-factor.use_offline_qr')) {
-            $url = $this->getOnlineQrCode($company, $email, $secretKey);
-
-        } else {
-            $isSvg = true;
-            $imageBackEnd = new SvgImageBackEnd;
-            $qrCodeService = new Bacon($imageBackEnd);
-            $url = (new Google2FA($qrCodeService))->getQRCodeInline($company, $email, $secretKey, 250);
-        }
-
-        $data = [
-            'qr_url' => $url,
-            'recovery' => $recovery,
-            'svg' => $isSvg,
-        ];
-
-        return $data;
-    }
-
     public function verifyOtp(Request $request)
     {
         $request->validate([
-            'otp' => 'required',
+            'otp' => 'required|string',
         ]);
 
-        $otp = request()->get('otp');
-        request()->merge(['one_time_password' => $otp]);
+        $request->merge(['one_time_password' => $request->input('otp')]);
+        $user = $this->novaUser();
 
-        $authenticator = app(TwoFaAuthenticator::class)->boot(request());
+        return $user->twoFa()->getConnection()->transaction(function () use ($user, $request) {
+            $twoFa = $user->twoFa()->lockForUpdate()->first();
+            $user->setRelation('twoFa', $twoFa);
+            $authenticator = app(TwoFaAuthenticator::class)->boot($request);
 
-        if ($authenticator->isAuthenticated()) {
-            // otp auth success!
+            if (! $twoFa || $twoFa->confirmed || ! $authenticator->isValidOtp()) {
+                return response()->json([
+                    'message' => __('Invalid OTP !. Please try again'),
+                ], 422);
+            }
 
-            $this->novaUser()->twoFa()->update([
-                'confirmed' => true,
-                'google2fa_enable' => true,
-            ]);
+            $recovery = $this->generateRecoveryCode();
+            $twoFa->recovery = bcrypt($recovery);
+            $twoFa->confirmed = true;
+            $twoFa->google2fa_enable = true;
+            $twoFa->save();
 
             return response()->json([
                 'message' => __('2FA security successfully activated !'),
+                'recovery' => $recovery,
                 'url' => '/nova-two-factor/settings',
-            ]);
-        }
-
-        // auth fail
-        return response()->json([
-            'message' => __('Invalid OTP !. Please try again'),
-        ], 422);
+            ])->header('Cache-Control', 'no-store');
+        });
     }
 
     public function toggle2Fa(Request $request)
     {
         $status = $request->get('status', false);
+        $twoFa = $this->novaUser()->twoFa;
+        abort_unless($twoFa?->confirmed, 404);
 
-        $this->novaUser()->twoFa()->update([
-            'google2fa_enable' => $status,
-        ]);
+        $twoFa->google2fa_enable = $status;
+        $twoFa->save();
 
         return response()->json([
             'message' => $status ? __('2FA feature enabled!') : __('2FA feature disabled !'),
@@ -140,7 +123,7 @@ class TwoFactorController
     public function getOnlineQrCode($company, $holder, $secret, $size = 500)
     {
 
-        $url = (new Google2FA())->getQRCodeUrl($company, $holder, $secret);
+        $url = rawurlencode((new Google2FA)->getQRCodeUrl($company, $holder, $secret));
 
         return "https://api.qrserver.com/v1/create-qr-code/?size={$size}x{$size}&data={$url}";
 
@@ -149,7 +132,7 @@ class TwoFactorController
     public function authenticate(Request $request)
     {
         if (config('nova-two-factor.enable_max_attempts')) {
-            $throttleKey = 'nova-two-factor:authenticate:'.$this->novaUser()->id;
+            $throttleKey = 'nova-two-factor:authenticate:' . $this->novaUser()->id;
             $attempts = config('nova-two-factor.max_attempts_per_minute');
 
             if (RateLimiter::tooManyAttempts($throttleKey, $attempts)) {
@@ -159,9 +142,13 @@ class TwoFactorController
             RateLimiter::hit($throttleKey);
         }
 
-        $authenticator = app(TwoFaAuthenticator::class)->boot(request());
+        $authenticator = app(TwoFaAuthenticator::class)->boot($request);
 
-        if ($authenticator->isAuthenticated()) {
+        if ($this->novaUser()->twoFaEnabled() && $authenticator->isValidOtp()) {
+            if (isset($throttleKey)) {
+                RateLimiter::clear($throttleKey);
+            }
+
             session()->put('2fa.logged_at', now());
             session()->put('2fa.prompt', false);
 
@@ -177,9 +164,11 @@ class TwoFactorController
             return view('nova-two-factor::recover');
         }
 
-        if (Hash::check($request->get('recovery_code'), $this->novaUser()->twoFa->recovery)) {
-            // reset 2fa
-            $this->novaUser()->twoFa()->delete();
+        $twoFa = $this->novaUser()->twoFa;
+
+        if ($twoFa && Hash::check($request->get('recovery_code'), $twoFa->recovery)) {
+            $twoFa->delete();
+            app(TwoFaAuthenticator::class)->boot($request)->logout();
 
             return redirect()->to(config('nova.path'));
         } else {
@@ -191,7 +180,7 @@ class TwoFactorController
     {
         $authenticator = app(TwoFaAuthenticator::class)->boot($request);
 
-        if ($authenticator->isValidOtp()) {
+        if ($this->novaUser()->twoFaEnabled() && $authenticator->isValidOtp()) {
 
             NovaTwoFactor::setLastPromptTime();
 
@@ -212,12 +201,12 @@ class TwoFactorController
         }
 
         $request->validate([
-            'password' => 'required|current_password:'.config('nova.guard'),
+            'password' => 'required|current_password:' . config('nova.guard'),
         ]);
 
         app(TwoFaAuthenticator::class)->logout();
 
-        $this->novaUser()->twoFa()->delete();
+        $this->novaUser()->twoFa?->delete();
 
         return response()->json(['message' => __('Two FA settings has been cleared')]);
     }

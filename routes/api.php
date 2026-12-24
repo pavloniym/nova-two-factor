@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-Route::get('register', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'registerUser']);
+Route::get('register', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'register']);
 
 Route::match(['get', 'post'], 'recover', [\Visanduma\NovaTwoFactor\Http\Controller\TwoFactorController::class, 'recover'])->name('nova-two-factor.recover');
 

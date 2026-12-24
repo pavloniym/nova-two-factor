@@ -19,7 +19,7 @@
 
 
             <div class="mb-6"><label class="block font-bold mb-2" for="otp">{{ __('One time password') }}</label>
-                <input onkeyup="checkAutoSubmit(this)" autofocus
+                <input oninput="checkAutoSubmit(this)" autofocus inputmode="numeric" autocomplete="one-time-code"
                         class="form-control form-input form-input-bordered w-full" id="otp" type="text"
                         name="one_time_password" required="">
             </div>
@@ -53,8 +53,8 @@
 
 
         function checkAutoSubmit(el) {
-            if (el.value.length === 6) {
-                document.getElementById('authenticate_form').submit();
+            if (/^\d{6}$/.test(el.value.replace(/\s/g, ''))) {
+                el.form.requestSubmit();
             }
         }
 

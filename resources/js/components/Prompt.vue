@@ -9,15 +9,15 @@
 
             <div class="mb-6">
                 <label class="block mb-2" for="otp">{{ __('One time password') }}</label>
-                <input v-model="otp" @keyup="autoSubmit()" class="form-control form-input form-input-bordered w-full"
-                    maxLength="6" id="otp" type="text" name="otp" ref="otp" autofocus="" required />
+                <input v-model="otp" class="form-control form-input form-input-bordered w-full"
+                    inputmode="numeric" autocomplete="one-time-code" id="otp" type="text" name="otp" ref="otp" autofocus="" required />
 
                 <HelpText class="mt-2 text-red-500" v-if="error">
                     {{ error }}
                 </HelpText>
             </div>
 
-            <DefaultButton class="w-full flex justify-center" type="submit">
+            <DefaultButton class="w-full flex justify-center" type="submit" :disabled="loading">
                 <span>
                     {{ __('Authenticate') }}
                 </span>
@@ -33,6 +33,7 @@ export default {
     data() {
         return {
             otp: '',
+            loading: false,
             error: null
         }
     },
@@ -41,8 +42,20 @@ export default {
         this.$nextTick(() => this.$refs.otp.focus())
     },
 
+    watch: {
+        otp(value) {
+            if (/^\d{6}$/.test(value.replace(/\s/g, ''))) {
+                this.auth()
+            }
+        }
+    },
+
     methods: {
         auth() {
+            if (this.loading) {
+                return
+            }
+            this.loading = true
             let self = this
             Nova.request().post('/nova-vendor/nova-two-factor/validatePrompt', {
                 one_time_password: this.otp
@@ -51,14 +64,9 @@ export default {
                     window.location.href = self.referer
                 })
                 .catch(e => {
-                    this.error = e.response.data.message
+                    this.loading = false
+                    this.error = e.response?.data?.message || e.message
                 })
-        },
-
-        autoSubmit() {
-            if (this.otp.length === 6) {
-                this.auth()
-            }
         }
     }
 }
