@@ -87,6 +87,22 @@ See [config/nova-two-factor.php](config/nova-two-factor.php) for all options.
 
 The Vue screens include English and Russian translations. Override individual strings in `lang/vendor/nova-two-factor/{locale}.json`. Keep your existing translations when upgrading.
 
+## Authentication events
+
+Register Laravel listeners for the following classes in `Pavloniym\NovaTwoFactor\Events`. Each event extends `TwoFactorEvent` and exposes only `$event->user`. Eloquent users are passed without loaded relationships. The package does not include OTPs, recovery codes or request data in these events.
+
+| Event | When it fires |
+| --- | --- |
+| `TwoFactorAuthenticated` | Nova accepts the sign-in code. |
+| `TwoFactorAuthenticationFailed` | Nova rejects the sign-in attempt. |
+| `TwoFactorRateLimited` | The sign-in limit blocks a request before verification. This is the only event for that request. |
+| `TwoFactorConfirmationFailed` | Setup confirmation fails validation or verification. |
+| `TwoFactorRecoveryFailed` | A submitted recovery code is rejected. |
+| `TwoFactorPromptVerified` | The user passes a reauthorization prompt. |
+| `TwoFactorPromptFailed` | The user fails a reauthorization prompt. |
+
+Use Eloquent model events to track changes to the two-factor settings. Successful setup updates the record and successful recovery deletes it.
+
 ## Screenshots
 
 All screenshots use demo data. The interface follows the Nova theme and adapts to the width of the content area.

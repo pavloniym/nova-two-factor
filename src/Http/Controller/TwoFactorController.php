@@ -7,12 +7,20 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use PragmaRX\Google2FA\Google2FA as G2fa;
-use PragmaRX\Google2FAQRCode\Google2FA;
-use PragmaRX\Google2FAQRCode\QRCode\Bacon;
+use Illuminate\Validation\ValidationException;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorAuthenticated;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorAuthenticationFailed;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorConfirmationFailed;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorPromptFailed;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorPromptVerified;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorRateLimited;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorRecoveryFailed;
 use Pavloniym\NovaTwoFactor\Helpers\NovaUser;
 use Pavloniym\NovaTwoFactor\NovaTwoFactor;
 use Pavloniym\NovaTwoFactor\TwoFaAuthenticator;
+use PragmaRX\Google2FA\Google2FA as G2fa;
+use PragmaRX\Google2FAQRCode\Google2FA;
+use PragmaRX\Google2FAQRCode\QRCode\Bacon;
 
 class TwoFactorController
 {
@@ -74,22 +82,27 @@ class TwoFactorController
 
     public function verifyOtp(Request $request)
     {
-        $request->validate([
-            'otp' => 'required|string',
-        ]);
-
-        $request->merge(['one_time_password' => $request->input('otp')]);
         $user = $this->novaUser();
 
-        return $user->twoFa()->getConnection()->transaction(function () use ($user, $request) {
+        try {
+            $request->validate([
+                'otp' => 'required|string',
+            ]);
+        } catch (ValidationException $exception) {
+            event(new TwoFactorConfirmationFailed($user));
+
+            throw $exception;
+        }
+
+        $request->merge(['one_time_password' => $request->input('otp')]);
+
+        $recovery = $user->twoFa()->getConnection()->transaction(function () use ($user, $request): ?string {
             $twoFa = $user->twoFa()->lockForUpdate()->first();
             $user->setRelation('twoFa', $twoFa);
             $authenticator = app(TwoFaAuthenticator::class)->boot($request);
 
             if (! $twoFa || $twoFa->confirmed || ! $authenticator->isValidOtp()) {
-                return response()->json([
-                    'message' => __('Invalid OTP !. Please try again'),
-                ], 422);
+                return null;
             }
 
             $recovery = $this->generateRecoveryCode();
@@ -98,12 +111,22 @@ class TwoFactorController
             $twoFa->google2fa_enable = true;
             $twoFa->save();
 
-            return response()->json([
-                'message' => __('2FA security successfully activated !'),
-                'recovery' => $recovery,
-                'url' => '/nova-two-factor/settings',
-            ])->header('Cache-Control', 'no-store');
+            return $recovery;
         });
+
+        if ($recovery === null) {
+            event(new TwoFactorConfirmationFailed($user));
+
+            return response()->json([
+                'message' => __('Invalid OTP !. Please try again'),
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => __('2FA security successfully activated !'),
+            'recovery' => $recovery,
+            'url' => '/nova-two-factor/settings',
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function toggle2Fa(Request $request)
@@ -131,11 +154,15 @@ class TwoFactorController
 
     public function authenticate(Request $request)
     {
+        $user = $this->novaUser();
+
         if (config('nova-two-factor.enable_max_attempts')) {
-            $throttleKey = 'nova-two-factor:authenticate:' . $this->novaUser()->id;
+            $throttleKey = 'nova-two-factor:authenticate:' . $user->id;
             $attempts = config('nova-two-factor.max_attempts_per_minute');
 
             if (RateLimiter::tooManyAttempts($throttleKey, $attempts)) {
+                event(new TwoFactorRateLimited($user));
+
                 return back()->withErrors([__('Too many attempts!')]);
             }
 
@@ -144,7 +171,7 @@ class TwoFactorController
 
         $authenticator = app(TwoFaAuthenticator::class)->boot($request);
 
-        if ($this->novaUser()->twoFaEnabled() && $authenticator->isValidOtp()) {
+        if ($user->twoFaEnabled() && $authenticator->isValidOtp()) {
             if (isset($throttleKey)) {
                 RateLimiter::clear($throttleKey);
             }
@@ -152,8 +179,12 @@ class TwoFactorController
             session()->put('2fa.logged_at', now());
             session()->put('2fa.prompt', false);
 
+            event(new TwoFactorAuthenticated($user));
+
             return redirect()->intended(config('nova.path'));
         }
+
+        event(new TwoFactorAuthenticationFailed($user));
 
         return back()->withErrors([__('Incorrect OTP !')]);
     }
@@ -164,30 +195,37 @@ class TwoFactorController
             return view('nova-two-factor::recover');
         }
 
-        $twoFa = $this->novaUser()->twoFa;
+        $user = $this->novaUser();
+        $twoFa = $user->twoFa;
 
         if ($twoFa && Hash::check($request->get('recovery_code'), $twoFa->recovery)) {
             $twoFa->delete();
             app(TwoFaAuthenticator::class)->boot($request)->logout();
 
             return redirect()->to(config('nova.path'));
-        } else {
-            return back()->withErrors([__('Incorrect recovery code !')]);
         }
+
+        event(new TwoFactorRecoveryFailed($user));
+
+        return back()->withErrors([__('Incorrect recovery code !')]);
     }
 
     public function validatePrompt(Request $request)
     {
+        $user = $this->novaUser();
         $authenticator = app(TwoFaAuthenticator::class)->boot($request);
 
-        if ($this->novaUser()->twoFaEnabled() && $authenticator->isValidOtp()) {
-
+        if ($user->twoFaEnabled() && $authenticator->isValidOtp()) {
             NovaTwoFactor::setLastPromptTime();
+
+            event(new TwoFactorPromptVerified($user));
 
             return response()->json([
                 // 'goto' => session()->get('url.intended')
             ]);
         }
+
+        event(new TwoFactorPromptFailed($user));
 
         return response()->json([
             'message' => __('Incorrect OTP'),
