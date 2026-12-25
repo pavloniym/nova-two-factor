@@ -1,0 +1,100 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    outputs:
+      nova: ${{ steps.license.outputs.available }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: npm run production && git diff --exit-code --stat -- dist
+      - name: Check Nova access for trusted builds
+        id: license
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "available=${{ secrets.NOVA_COMPOSER_AUTH != '' }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ secrets.NOVA_COMPOSER_AUTH == '' }}" = "true" ]; then
+            echo "::warning::PHP matrix skipped. Configure NOVA_COMPOSER_AUTH for licensed Nova downloads."
+          fi
+
+  backend:
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / Nova ${{ matrix.nova }}
+    needs: frontend
+    if: needs.frontend.outputs.nova == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.3'
+            laravel: '11.57.2'
+            nova: '^4.34.3'
+            testbench: '^9.0'
+            phpunit: '^11.5'
+            google2fa-laravel: '^2.0'
+            google2fa: '^8.0'
+            bacon: '^2.0'
+          - php: '8.4'
+            laravel: '^12.77'
+            nova: '^5.0'
+            testbench: '^10.0'
+            phpunit: '^12.5'
+            google2fa-laravel: '^3.0'
+            google2fa: '^9.0'
+            bacon: '^3.0'
+          - php: '8.5'
+            laravel: '^13.46'
+            nova: '^5.0'
+            testbench: '^11.0'
+            phpunit: '^12.5'
+            google2fa-laravel: '^3.0'
+            google2fa: '^9.0'
+            bacon: '^3.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, gd, intl, zip, xsl, bcmath
+          coverage: xdebug
+          tools: composer:2.11
+      - run: composer validate --strict
+      - name: Allow the pinned legacy framework only for the Nova 4 job, keeping audit reports enabled
+        if: matrix.laravel == '11.57.2'
+        run: |
+          composer config --json policy.advisories.ignore '{"laravel/framework":{"constraint":"11.57.2","on-audit":false,"reason":"Nova 4 compatibility tests only"}}'
+      - name: Install the selected versions
+        env:
+          COMPOSER_AUTH: ${{ secrets.NOVA_COMPOSER_AUTH }}
+        run: |
+          composer update --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts \
+            --with "laravel/framework:${{ matrix.laravel }}" \
+            --with "laravel/nova:${{ matrix.nova }}" \
+            --with "orchestra/testbench:${{ matrix.testbench }}" \
+            --with "phpunit/phpunit:${{ matrix.phpunit }}" \
+            --with "pragmarx/google2fa-laravel:${{ matrix.google2fa-laravel }}" \
+            --with "pragmarx/google2fa:${{ matrix.google2fa }}" \
+            --with "bacon/bacon-qr-code:${{ matrix.bacon }}"
+      - run: composer test:coverage

@@ -1,6 +1,6 @@
 {
     "name": "pavloniym/nova-two-factor",
-    "description": "Two-factor authentication for Laravel Nova 4 with TOTP, local QR codes, account recovery and verification prompts.",
+    "description": "Two-factor authentication for Laravel Nova 4 and 5 with TOTP, local QR codes, account recovery and verification prompts.",
     "keywords": [
         "laravel",
         "nova",
@@ -17,9 +17,15 @@
     ],
     "require": {
         "php": "^8.0",
-        "bacon/bacon-qr-code": "^2.0",
-        "pragmarx/google2fa-laravel": "^2.0",
-        "laravel/nova": "^4.0"
+        "bacon/bacon-qr-code": "^2.0 || ^3.0",
+        "laravel/nova": "^4.0 || ^5.0",
+        "pragmarx/google2fa": "^8.0 || ^9.0",
+        "pragmarx/google2fa-laravel": "^2.0 || ^3.0",
+        "pragmarx/google2fa-qrcode": "^3.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^9.0 || ^10.0 || ^11.0",
+        "phpunit/phpunit": "^11.5 || ^12.5"
     },
     "conflict": {
         "visanduma/nova-two-factor": "*"
@@ -35,6 +41,11 @@
             "Pavloniym\\NovaTwoFactor\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
     "extra": {
         "laravel": {
             "providers": [
@@ -46,5 +57,12 @@
         "sort-packages": true
     },
     "minimum-stability": "dev",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "scripts": {
+        "test": "phpunit",
+        "test:coverage": [
+            "@php -d xdebug.mode=coverage vendor/bin/phpunit --coverage-text --coverage-clover coverage/php/clover.xml --coverage-html coverage/php/html",
+            "@php tests/coverage.php"
+        ]
+    }
 }

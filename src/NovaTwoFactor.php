@@ -3,7 +3,6 @@
 namespace Pavloniym\NovaTwoFactor;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Session;
 use Laravel\Nova\Menu\MenuSection;
 use Laravel\Nova\Nova;
 use Laravel\Nova\Tool;
@@ -71,6 +70,5 @@ class NovaTwoFactor extends Tool
         $timeout = config('nova-two-factor.reauthorize_timeout', 5);
 
         return session()->get('2fa.prompt_at', now()->subMinutes($timeout + 5));
-        Session::put('2fa.prompt_at', now());
     }
 }

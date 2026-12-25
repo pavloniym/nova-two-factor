@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": { "~/*": ["./resources/js/*"] }
+  },
+  "vueCompilerOptions": {
+    "target": 3.2,
+    "strictTemplates": true
+  },
+  "include": ["resources/js/**/*.ts", "resources/js/**/*.vue", "tests/**/*.ts", "vitest.config.ts"]
+}

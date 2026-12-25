@@ -1,5 +1,5 @@
 module.exports = {
-    content: ["./resources/**/*.{js,vue}"],
+    content: ["./resources/**/*.{ts,vue}"],
     prefix: "tw-",
     theme: {
         extend: {},

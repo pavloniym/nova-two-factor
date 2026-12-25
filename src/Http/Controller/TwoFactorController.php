@@ -35,7 +35,7 @@ class TwoFactorController
             $user->newQuery()->lockForUpdate()->findOrFail($user->getKey());
 
             return $user->twoFa()->first() ?? $user->twoFa()->create([
-                'google2fa_secret' => (new G2fa)->generateSecretKey(),
+                'google2fa_secret' => (new G2fa)->generateSecretKey(32),
             ]);
         });
 
@@ -131,14 +131,38 @@ class TwoFactorController
 
     public function toggle2Fa(Request $request)
     {
-        $status = $request->get('status', false);
-        $twoFa = $this->novaUser()->twoFa;
-        abort_unless($twoFa?->confirmed, 404);
+        $request->validate([
+            'status' => 'required|boolean',
+            'otp' => 'required|string',
+        ]);
 
-        $twoFa->google2fa_enable = $status;
-        $twoFa->save();
+        $user = $this->novaUser();
+        $status = $request->boolean('status');
+        $request->merge(['one_time_password' => $request->input('otp')]);
+
+        $verified = $user->twoFa()->getConnection()->transaction(static function () use ($user, $request, $status): bool {
+            $twoFa = $user->twoFa()->lockForUpdate()->first();
+            abort_unless($twoFa?->confirmed, 404);
+            $user->setRelation('twoFa', $twoFa);
+
+            if (!app(TwoFaAuthenticator::class)->boot($request)->isValidOtp()) {
+                return false;
+            }
+
+            $twoFa->google2fa_enable = $status;
+            $twoFa->save();
+
+            return true;
+        });
+
+        if (!$verified) {
+            event(new TwoFactorPromptFailed($user));
+
+            return response()->json(['message' => __('Incorrect OTP')], 422);
+        }
 
         return response()->json([
+            'enabled' => $status,
             'message' => $status ? __('2FA feature enabled!') : __('2FA feature disabled !'),
         ]);
     }

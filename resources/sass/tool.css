@@ -151,7 +151,8 @@
 .n2-step h2 { margin-top: .18rem; }
 .n2-step p { max-width: 38ch; }
 .n2-otp { margin-top: 1rem; }
-.n2-otp .n2-btn, .n2-recovery > .n2-btn { width: 100%; margin-top: 1.25rem; }
+.n2-otp .n2-actions, .n2-recovery > .n2-btn { margin-top: 1.25rem; }
+.n2-otp .n2-btn:only-child, .n2-recovery > .n2-btn { width: 100%; }
 
 /* One native input keeps paste, leading zeroes, selection and autofill intact. */
 .n2-digits {
@@ -234,7 +235,17 @@
 .n2-row { display: flex; gap: 1.5rem; align-items: center; justify-content: space-between; }
 .n2-row p { max-width: 52ch; }
 .n2-row .n2-btn { flex-shrink: 0; }
-.n2-setting .n2-actions { justify-content: flex-end; margin-top: 1.25rem; }
+.n2-confirm { margin-top: 1.5rem; }
+.n2-confirm .n2-otp {
+  display: grid;
+  grid-template-columns: minmax(0, 21rem) auto;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1rem;
+  margin-top: .75rem;
+}
+.n2-confirm .n2-actions { grid-area: 1 / 2; justify-content: flex-end; margin-top: 0; }
+.n2-confirm .n2-error { grid-column: 1 / -1; }
 .n2-switch { flex: none; display: grid; align-items: center; height: 2.75rem; width: 3rem; position: relative; }
 .n2-switch::before, .n2-switch::after {
   content: "";
@@ -249,6 +260,9 @@
 .n2-switch:hover { filter: brightness(.94); }
 
 @container n2 (max-width: 42rem) {
+  .n2-confirm .n2-otp { display: block; max-width: 22rem; }
+  .n2-confirm .n2-actions { margin-top: 1rem; }
+  .n2-confirm .n2-btn { flex: 1 1 auto; }
   .n2-panel { --inset: 1.375rem; }
   .n2-header { padding-block: 1.35rem; }
   .n2-setup { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
