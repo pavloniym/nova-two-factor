@@ -47,8 +47,15 @@ return [
     /* timeout in minutes */
     'reauthorize_timeout' => 5,
 
-    'enable_max_attempts' => false,
+    'enable_max_attempts' => true,
 
     'max_attempts_per_minute' => 3,
+
+    // Per-user attempts per minute. Null inherits max_attempts_per_minute.
+    'attempt_limits' => [
+        'otp' => null, // Sign-in, setup, reauthorization and changing the 2FA status.
+        'recovery' => null,
+        'password' => null,
+    ],
 
 ];

@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Http\Controller;
 
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorRateLimited;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorRecoveryFailed;
 use Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController;
+use Pavloniym\NovaTwoFactor\TwoFactorAttempts;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Commons\TestCase;
 
 #[CoversClass(TwoFactorController::class)]
+#[CoversClass(TwoFactorAttempts::class)]
 final class RecoveryTest extends TestCase
 {
     #[Test]
@@ -26,6 +30,34 @@ final class RecoveryTest extends TestCase
 
         // Assert
         $result->assertOk()->assertViewIs('nova-two-factor::recover')->assertSee('name="recovery_code"', false);
+    }
+
+    #[Test]
+    public function recovery_and_password_reset_have_independent_limits_and_forms_remain_available(): void
+    {
+        // Arrange
+        Config::set('nova-two-factor.attempt_limits', ['recovery' => 1, 'password' => 2]);
+        $user = $this->withTwoFactor();
+        $user->twoFa->update(['recovery' => Hash::make('single-use')]);
+        Event::fake([TwoFactorRateLimited::class, TwoFactorRecoveryFailed::class]);
+
+        // Act
+        $this->post(self::API.'/authenticate', ['one_time_password' => 'invalid'])->assertSessionHasErrors();
+        $this->post(self::API.'/recover', ['recovery_code' => 'wrong'])->assertSessionHasErrors();
+        $this->postJson(self::API.'/clear', ['password' => 'wrong'])->assertJsonValidationErrors('password');
+        $this->postJson(self::API.'/clear', ['password' => 'wrong'])->assertJsonValidationErrors('password');
+        $blocked = $this->post(self::API.'/recover', ['recovery_code' => 'single-use']);
+        $blocked->assertRedirect()->assertHeader('Retry-After')
+            ->assertSessionHas('errors', fn ($errors) => $errors->first() === 'Too many attempts!');
+        $reset = $this->postJson(self::API.'/clear', ['password' => 'test-password']);
+
+        // Assert
+        $reset->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->assertDatabaseHas('nova_twofa', ['user_id' => $user->id]);
+        $this->get(self::API.'/recover')->assertOk();
+        $this->get(self::PAGE.'/clear', ['X-Inertia' => 'true'])->assertOk();
+        Event::assertDispatchedTimes(TwoFactorRecoveryFailed::class, 1);
+        Event::assertDispatchedTimes(TwoFactorRateLimited::class, 2);
     }
 
     #[Test]

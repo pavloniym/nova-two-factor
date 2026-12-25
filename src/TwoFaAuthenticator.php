@@ -11,7 +11,7 @@ class TwoFaAuthenticator extends Authenticator
 {
     use NovaUser;
 
-    protected function canPassWithoutCheckingOTP()
+    public function canPassWithoutCheckingOTP()
     {
         return
             !$this->isEnabled() ||

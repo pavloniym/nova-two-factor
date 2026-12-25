@@ -9,15 +9,18 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorAuthenticated;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorAuthenticationFailed;
+use Pavloniym\NovaTwoFactor\Events\TwoFactorConfirmationFailed;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorPromptFailed;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorPromptVerified;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorRateLimited;
 use Pavloniym\NovaTwoFactor\Http\Controller\TwoFactorController;
+use Pavloniym\NovaTwoFactor\TwoFactorAttempts;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Commons\TestCase;
 
 #[CoversClass(TwoFactorController::class)]
+#[CoversClass(TwoFactorAttempts::class)]
 final class AuthenticationTest extends TestCase
 {
     #[Test]
@@ -67,6 +70,54 @@ final class AuthenticationTest extends TestCase
     }
 
     #[Test]
+    public function otp_verification_shares_one_limit_across_actions(): void
+    {
+        // Arrange
+        $this->freezeTime();
+        Config::set('nova-two-factor.enable_max_attempts', true);
+        Config::set('nova-two-factor.attempt_limits.otp', 2);
+        $user = $this->withTwoFactor();
+        Event::fake([TwoFactorRateLimited::class, TwoFactorConfirmationFailed::class, TwoFactorPromptFailed::class]);
+
+        // Act
+        $this->postJson(self::API.'/toggle', ['status' => false, 'otp' => 'invalid'])->assertUnprocessable();
+        $this->post(self::API.'/authenticate', ['one_time_password' => 'invalid'])->assertSessionHasErrors();
+        $otp = $this->otp($user);
+        $prompt = $this->postJson(self::API.'/validatePrompt', ['one_time_password' => $otp]);
+        $toggle = $this->postJson(self::API.'/toggle', ['status' => false, 'otp' => $otp]);
+        $confirmation = $this->postJson(self::API.'/confirm', ['otp' => $otp]);
+
+        // Assert
+        foreach ([$prompt, $toggle, $confirmation] as $response) {
+            $response->assertTooManyRequests()->assertHeader('Retry-After', '60')
+                ->assertExactJson(['message' => 'Too many attempts!']);
+        }
+        $this->assertTrue($user->refresh()->twoFaEnabled());
+        $this->assertFalse(session()->has('2fa.prompt_at'));
+        Event::assertDispatchedTimes(TwoFactorRateLimited::class, 3);
+        Event::assertDispatchedTimes(TwoFactorPromptFailed::class, 1);
+        Event::assertNotDispatched(TwoFactorConfirmationFailed::class);
+    }
+
+    #[Test]
+    public function successful_verification_resets_the_otp_limit(): void
+    {
+        // Arrange
+        Config::set('nova-two-factor.enable_max_attempts', true);
+        Config::set('nova-two-factor.max_attempts_per_minute', 1);
+        $user = $this->withTwoFactor(false, false);
+        $otp = $this->otp($user);
+
+        // Act
+        $this->postJson(self::API.'/confirm', ['otp' => $otp])->assertOk();
+        $this->postJson(self::API.'/validatePrompt', ['one_time_password' => $otp])->assertOk();
+        $this->postJson(self::API.'/toggle', ['status' => false, 'otp' => $otp])->assertOk();
+
+        // Assert
+        $this->assertSame(0, RateLimiter::attempts('nova-two-factor:authenticate:'.$user->id));
+    }
+
+    #[Test]
     public function the_prompt_timestamp_changes_only_after_a_correct_otp(): void
     {
         // Arrange
@@ -108,7 +159,8 @@ final class AuthenticationTest extends TestCase
     public function login_errors_are_rendered_on_the_challenge_form(): void
     {
         // Arrange
-        $this->withTwoFactor();
+        Config::set('nova-two-factor.enable_max_attempts', false);
+        $user = $this->withTwoFactor();
         $this->from(self::API.'/auth-otp');
 
         // Act
@@ -116,6 +168,7 @@ final class AuthenticationTest extends TestCase
         $form = $this->get(self::API.'/auth-otp');
 
         // Assert
+        $this->assertSame(0, RateLimiter::attempts('nova-two-factor:authenticate:'.$user->id));
         $login->assertRedirect(self::API.'/auth-otp');
         $form->assertOk()->assertViewIs('nova-two-factor::sign-in')->assertSee('Incorrect OTP !')
             ->assertSee(route('nova-two-factor.recover'))->assertSee('autocomplete="one-time-code"', false);

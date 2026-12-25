@@ -55,9 +55,8 @@ class TwoFa
             return NovaTwoFactor::prompt();
         }
 
-        // allow access if already authenticated
-        if ($authenticator->isAuthenticated()) {
-            // return inertia('NovaTwoFactor.Prompt');
+        // Only dedicated, rate-limited actions may verify a submitted OTP.
+        if ($authenticator->canPassWithoutCheckingOTP()) {
             return $next($request);
         }
 

@@ -29,5 +29,7 @@ final class PackageRoutesTest extends TestCase
         $this->assertSame(self::API.'/authenticate', route('nova-two-factor.auth', [], false));
         $this->assertSame(self::API.'/auth-otp', route('nova-two-factor.auth-form', [], false));
         $this->assertSame(5, config('nova-two-factor.reauthorize_timeout'));
+        $this->assertTrue(config('nova-two-factor.enable_max_attempts'));
+        $this->assertSame(3, config('nova-two-factor.max_attempts_per_minute'));
     }
 }

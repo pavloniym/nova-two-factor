@@ -94,12 +94,33 @@ See [config/nova-two-factor.php](config/nova-two-factor.php) for all options.
 | --- | --- | --- |
 | `use_offline_qr` | `true` | Generates the QR image locally. Setting this to `false` sends the setup URI, including the secret, to an external QR service. |
 | `showin_sidebar` | `true` | Shows the tool in the Nova sidebar. |
-| `enable_max_attempts` | `false` | Enables the attempt limit for the Nova sign-in code. |
-| `max_attempts_per_minute` | `3` | Sets the per-user sign-in limit when enabled. Successful verification clears the counter. |
+| `enable_max_attempts` | `true` | Enables per-user attempt limits for 2FA verification, recovery and reset. |
+| `max_attempts_per_minute` | `3` | Sets the default number of attempts per user and credential in a 60-second window. |
+| `attempt_limits` | All entries are `null` | Overrides the default for `otp`, `recovery` or `password`. |
 | `reauthorize_urls` | `[]` | Requests a fresh code on matching paths relative to Nova, for example `resources/users/*/edit`. |
 | `reauthorize_timeout` | `5` | Sets the time in minutes between verification prompts on matching paths. |
 
 The Vue screens include English and Russian translations. Override individual strings in `lang/vendor/nova-two-factor/{locale}.json`. Keep your existing translations when upgrading.
+
+### Attempt limits
+
+The package enables limits by default. Existing published settings take precedence, including an explicit `enable_max_attempts` of `false`. You can keep an older configuration file. Missing or `null` entries inherit `max_attempts_per_minute`.
+
+For example, set these values in `config/nova-two-factor.php` to allow five OTP attempts, two recovery attempts and three password attempts per minute.
+
+```php
+'enable_max_attempts' => true,
+'max_attempts_per_minute' => 5,
+'attempt_limits' => [
+    'otp' => null,
+    'recovery' => 2,
+    'password' => 3,
+],
+```
+
+When enabled, sign-in, setup confirmation, reauthorization and changing the sign-in setting share one OTP counter. Recovery codes and password-based resets each have a separate counter. Users can still recover access after reaching the OTP limit. A successful verification clears only the corresponding counter. Opening a form does not use an attempt.
+
+Requests over the limit receive a `Retry-After` header in seconds. JSON requests receive HTTP 429 with a translated `message`. The sign-in and recovery forms redirect back with a validation error. Use a shared cache when running multiple application servers.
 
 ## Authentication events
 
@@ -109,7 +130,7 @@ Register Laravel listeners for the following classes in `Pavloniym\NovaTwoFactor
 | --- | --- |
 | `TwoFactorAuthenticated` | Nova accepts the sign-in code. |
 | `TwoFactorAuthenticationFailed` | Nova rejects the sign-in attempt. |
-| `TwoFactorRateLimited` | The sign-in limit blocks a request before verification. This is the only event for that request. |
+| `TwoFactorRateLimited` | An attempt limit blocks a request before verification. This is the only 2FA event for that request. |
 | `TwoFactorConfirmationFailed` | Setup confirmation fails validation or verification. |
 | `TwoFactorRecoveryFailed` | A submitted recovery code is rejected. |
 | `TwoFactorPromptVerified` | The user passes a reauthorization prompt. |

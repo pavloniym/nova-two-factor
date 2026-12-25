@@ -5,7 +5,6 @@ namespace Pavloniym\NovaTwoFactor\Http\Controller;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorAuthenticated;
@@ -13,10 +12,10 @@ use Pavloniym\NovaTwoFactor\Events\TwoFactorAuthenticationFailed;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorConfirmationFailed;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorPromptFailed;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorPromptVerified;
-use Pavloniym\NovaTwoFactor\Events\TwoFactorRateLimited;
 use Pavloniym\NovaTwoFactor\Events\TwoFactorRecoveryFailed;
 use Pavloniym\NovaTwoFactor\Helpers\NovaUser;
 use Pavloniym\NovaTwoFactor\NovaTwoFactor;
+use Pavloniym\NovaTwoFactor\TwoFactorAttempts;
 use Pavloniym\NovaTwoFactor\TwoFaAuthenticator;
 use PragmaRX\Google2FA\Google2FA as G2fa;
 use PragmaRX\Google2FAQRCode\Google2FA;
@@ -83,6 +82,7 @@ class TwoFactorController
     public function verifyOtp(Request $request)
     {
         $user = $this->novaUser();
+        $attempts = TwoFactorAttempts::start($request, $user);
 
         try {
             $request->validate([
@@ -122,6 +122,8 @@ class TwoFactorController
             ], 422);
         }
 
+        $attempts?->clear();
+
         return response()->json([
             'message' => __('2FA security successfully activated !'),
             'recovery' => $recovery,
@@ -131,12 +133,14 @@ class TwoFactorController
 
     public function toggle2Fa(Request $request)
     {
+        $user = $this->novaUser();
+        $attempts = TwoFactorAttempts::start($request, $user);
+
         $request->validate([
             'status' => 'required|boolean',
             'otp' => 'required|string',
         ]);
 
-        $user = $this->novaUser();
         $status = $request->boolean('status');
         $request->merge(['one_time_password' => $request->input('otp')]);
 
@@ -161,6 +165,8 @@ class TwoFactorController
             return response()->json(['message' => __('Incorrect OTP')], 422);
         }
 
+        $attempts?->clear();
+
         return response()->json([
             'enabled' => $status,
             'message' => $status ? __('2FA feature enabled!') : __('2FA feature disabled !'),
@@ -179,26 +185,11 @@ class TwoFactorController
     public function authenticate(Request $request)
     {
         $user = $this->novaUser();
-
-        if (config('nova-two-factor.enable_max_attempts')) {
-            $throttleKey = 'nova-two-factor:authenticate:' . $user->id;
-            $attempts = config('nova-two-factor.max_attempts_per_minute');
-
-            if (RateLimiter::tooManyAttempts($throttleKey, $attempts)) {
-                event(new TwoFactorRateLimited($user));
-
-                return back()->withErrors([__('Too many attempts!')]);
-            }
-
-            RateLimiter::hit($throttleKey);
-        }
-
+        $attempts = TwoFactorAttempts::start($request, $user);
         $authenticator = app(TwoFaAuthenticator::class)->boot($request);
 
         if ($user->twoFaEnabled() && $authenticator->isValidOtp()) {
-            if (isset($throttleKey)) {
-                RateLimiter::clear($throttleKey);
-            }
+            $attempts?->clear();
 
             session()->put('2fa.logged_at', now());
             session()->put('2fa.prompt', false);
@@ -220,11 +211,13 @@ class TwoFactorController
         }
 
         $user = $this->novaUser();
+        $attempts = TwoFactorAttempts::start($request, $user, 'recovery');
         $twoFa = $user->twoFa;
 
         if ($twoFa && Hash::check($request->get('recovery_code'), $twoFa->recovery)) {
             $twoFa->delete();
             app(TwoFaAuthenticator::class)->boot($request)->logout();
+            $attempts?->clear();
 
             return redirect()->to(config('nova.path'));
         }
@@ -237,9 +230,11 @@ class TwoFactorController
     public function validatePrompt(Request $request)
     {
         $user = $this->novaUser();
+        $attempts = TwoFactorAttempts::start($request, $user);
         $authenticator = app(TwoFaAuthenticator::class)->boot($request);
 
         if ($user->twoFaEnabled() && $authenticator->isValidOtp()) {
+            $attempts?->clear();
             NovaTwoFactor::setLastPromptTime();
 
             event(new TwoFactorPromptVerified($user));
@@ -262,13 +257,17 @@ class TwoFactorController
             return inertia('NovaTwoFactor.Clear');
         }
 
+        $user = $this->novaUser();
+        $attempts = TwoFactorAttempts::start($request, $user, 'password');
+
         $request->validate([
             'password' => 'required|current_password:' . config('nova.guard'),
         ]);
 
         app(TwoFaAuthenticator::class)->logout();
 
-        $this->novaUser()->twoFa?->delete();
+        $user->twoFa?->delete();
+        $attempts?->clear();
 
         return response()->json(['message' => __('Two FA settings has been cleared')]);
     }

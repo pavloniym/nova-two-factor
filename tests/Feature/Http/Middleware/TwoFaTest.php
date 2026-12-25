@@ -65,11 +65,13 @@ final class TwoFaTest extends TestCase
 
         // Act
         $challenge = $this->get('/nova/secure');
+        $unverified = $this->get('/nova/secure?one_time_password='.$this->otp($user));
         $login = $this->post(self::API.'/authenticate', ['one_time_password' => $this->otp($user)]);
         $after = $this->get('/nova/secure');
 
         // Assert
         $challenge->assertOk()->assertSee('name="one_time_password"', false)->assertDontSee('protected');
+        $unverified->assertViewIs('nova-two-factor::sign-in');
         $login->assertRedirect('/nova');
         $after->assertContent('protected');
     }
